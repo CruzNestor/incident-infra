@@ -1,0 +1,67 @@
+services:
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: sqlserver
+    environment:
+      SA_PASSWORD: "abcd1234*+"
+      ACCEPT_EULA: "Y"
+    ports:
+      - "1434:1433"
+    
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'SELECT 1' | /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P abcd1234*+ -C"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mongodb:
+    image: mongo:7
+    container_name: mongodb
+    ports:
+      - "27018:27017"
+
+    volumes:
+      - mongo-data:/data/db
+
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  service-catalog:
+    build: ./mock-service
+    container_name: service-catalog
+    ports:
+      - "8081:8080"
+
+  incident-api:
+    build: ../incident-api
+    container_name: incident-api
+    ports:
+      - "5000:8080"
+
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      service-catalog:
+        condition: service_started
+
+  incident-web:
+    build: ../incident-web
+    container_name: incident-web
+    ports:
+      - "3000:80"
+    depends_on:
+      - incident-api
+
+volumes:
+  sqlserver-data:
+  mongo-data:
